@@ -3,7 +3,7 @@
  * Victoire BLAIN
  * Groupe : CB
  * TP Jeu des quatre couleurs
- * Rôle : classe représentant un joueur et sa grille
+ * Rôle : classe représentant un joueur (humain ou ordinateur) et sa grille
  * Septembre-Novembre 2026
  */
 package tpjeu;
@@ -45,6 +45,12 @@ public class Joueur {
         medVerte = false;
         medJaune = false;
         medBleue = false;
+    }
+
+    // constructeur du joueur ordinateur
+    public Joueur() {
+        this("ordinateur");
+        humain = false;
     }
 
     public String getPseudo() {
@@ -243,7 +249,12 @@ public class Joueur {
     // le joueur pose un pion de couleur coul (humain ou ordinateur),
     // puis on vérifie l'alignement et on vide la grille si besoin
     private void jouerPion(int coul) {
-        int[] tabCoord = placeCouleur(coul);
+        int[] tabCoord;
+        if (humain) {
+            tabCoord = placeCouleur(coul);
+        } else {
+            tabCoord = placeCouleurIA(coul);
+        }
         if (verifAligne(tabCoord)) {
             videGrille();
         }
@@ -305,5 +316,142 @@ public class Joueur {
             vainqueur = this;
         }
         return vainqueur;
+    }
+
+    // ---------------------------------------------------------------
+    // Partie 3 : l'ordinateur
+    // ---------------------------------------------------------------
+
+    // Stratégie : une case vaut plus de points si elle complète des lignes
+    // (ligne, colonne, diagonale) qui ne contiennent que cette couleur.
+    // Plus une ligne est avancée, plus elle rapporte (1, 4, 9 ou 16 points).
+    // Une couleur dont on a déjà la médaille ne rapporte rien.
+
+    // points d'un alignement donné par ses 4 cases, pour la couleur coul
+    // renvoie -1 si une autre couleur bloque l'alignement
+    private int pointsAlignement(int[] lig, int[] col, int coul) {
+        int nb = 0;
+        for (int k = 0; k < 4; k++) {
+            int v = grille[lig[k]][col[k]];
+            if (v == coul) {
+                nb = nb + 1;
+            } else if (v != 0) {
+                return -1;
+            }
+        }
+        return nb;
+    }
+
+    // score d'une case vide (l, c) pour un pion de couleur coul
+    private int scoreCase(int l, int c, int coul) {
+        int score = 0;
+        int[] tous = {0, 1, 2, 3};
+        int[] ligne = {l, l, l, l};
+        int[] colonne = {c, c, c, c};
+        int[] inverse = {3, 2, 1, 0};
+        int p;
+
+        if (!aMedaille(coul)) {
+            p = pointsAlignement(ligne, tous, coul);
+            if (p >= 0) {
+                score = score + (p + 1) * (p + 1);
+            }
+            p = pointsAlignement(tous, colonne, coul);
+            if (p >= 0) {
+                score = score + (p + 1) * (p + 1);
+            }
+            if (l == c) {
+                p = pointsAlignement(tous, tous, coul);
+                if (p >= 0) {
+                    score = score + (p + 1) * (p + 1);
+                }
+            }
+            if (l + c == 3) {
+                p = pointsAlignement(tous, inverse, coul);
+                if (p >= 0) {
+                    score = score + (p + 1) * (p + 1);
+                }
+            }
+            // si la case termine un alignement, c'est le meilleur coup
+            if (pointsAlignement(ligne, tous, coul) == 3
+                    || pointsAlignement(tous, colonne, coul) == 3
+                    || (l == c && pointsAlignement(tous, tous, coul) == 3)
+                    || (l + c == 3 && pointsAlignement(tous, inverse, coul) == 3)) {
+                score = score + 1000;
+            }
+        } else {
+            // médaille déjà gagnée : on pose le pion là où il gêne le moins,
+            // c'est-à-dire sur une case qui appartient à peu de lignes vides
+            score = -1;
+            if (l == c || l + c == 3) {
+                score = -2;
+            }
+        }
+        return score;
+    }
+
+    // meilleure case pour la couleur coul : renvoie {ligne, colonne, score}
+    private int[] meilleureCase(int coul) {
+        int[] best = {-1, -1, -10000};
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) {
+                if (grille[i][j] == 0) {
+                    int s = scoreCase(i, j, coul);
+                    if (s > best[2]) {
+                        best[0] = i;
+                        best[1] = j;
+                        best[2] = s;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    // l'ordinateur choisit la couleur qui l'aide le plus
+    // tout en aidant le moins possible son adversaire
+    public int choixCouleurIA(int[] tabCoul, Joueur adv) {
+        int gain0 = meilleureCase(tabCoul[0])[2] - adv.meilleureCase(tabCoul[1])[2];
+        int gain1 = meilleureCase(tabCoul[1])[2] - adv.meilleureCase(tabCoul[0])[2];
+        int couleurChoisie;
+        if (gain0 >= gain1) {
+            couleurChoisie = tabCoul[0];
+        } else {
+            couleurChoisie = tabCoul[1];
+        }
+        System.out.println("L'ordinateur choisit le pion : " + nomCouleur(couleurChoisie));
+        return couleurChoisie;
+    }
+
+    // l'ordinateur place le pion sur la case au meilleur score
+    public int[] placeCouleurIA(int coul) {
+        int[] best = meilleureCase(coul);
+        grille[best[0]][best[1]] = coul;
+        nbreVides = nbreVides - 1;
+        System.out.println("L'ordinateur place le pion " + nomCouleur(coul)
+                + " en (" + (best[0] + 1) + "," + (best[1] + 1) + ")");
+        int[] tabCoord = {best[0], best[1]};
+        return tabCoord;
+    }
+
+    // un tour de jeu quand l'un des deux joueurs est l'ordinateur
+    public void tourJeuIA(Joueur adv) {
+        int[] tabCoul = tirage();
+        int coul;
+        if (humain) {
+            coul = choixCouleur(tabCoul);
+        } else {
+            coul = choixCouleurIA(tabCoul, adv);
+        }
+        int autre;
+        if (coul == tabCoul[0]) {
+            autre = tabCoul[1];
+        } else {
+            autre = tabCoul[0];
+        }
+        jouerPion(coul);
+        System.out.println("\n" + adv.getPseudo() + " joue le pion restant : "
+                + nomCouleur(autre));
+        adv.jouerPion(autre);
     }
 }
